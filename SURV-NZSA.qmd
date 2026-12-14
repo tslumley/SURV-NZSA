@@ -1,0 +1,712 @@
+---
+title: "Survival Analysis"
+author: "Thomas Lumley"
+format: revealjs
+syntax-highlighting: github
+---
+
+## Structure
+
+-   Two sessions: 1-3:30; 4-5
+-   Afternoon tea 3:30-4
+-   Please ask questions!!
+
+
+
+------------------------------------------------------------------------
+
+## Agenda
+
+- Times and events and censoring
+- Likelihood, hazard, regression
+- The Cox model
+- Choice of time scale and comparison group
+- Multiple events
+- Competing risks
+
+
+------------------------------------------------------------------------
+
+# Time-to-event analysis
+
+In the short run we are not all dead 
+
+## It's just data analysis
+
+```{r echo=FALSE}
+library(survival)
+```
+
+Survival analysis used to be the top biostatistics research area
+
+Now, it's mostly just data analysis like any other sort of data
+
+This course is mostly about the **differences**
+
+- problems from censoring and truncation
+- opportunities to choose time scales and have time-varying predictors
+- similar, but slightly different, models 
+
+## The fundamental problem
+
+We are often interested in the time until some event happens
+
+- death
+- death from heart disease
+- graduation
+- getting a job
+- HIV infection
+- diabetes diagnosis
+
+When we analyse the data, the event still hasn't happened for some individuals, or it has but we don't know about it.
+
+
+## The basic case: right censoring
+
+How long do people survive after surgery for colon cancer with three treatment regimens?
+
+- time starts at surgery
+- time ends when someone dies
+- they might still be alive when we do the analysis
+
+## Notation: 
+
+- $X$: 'True' survival time 
+- $C$: follow-up time -- ie, time until data lock for analysis
+- $T$: observed time = $\min(X, C)$
+- $\Delta$: Event indicator: $\Delta=1$ if you died at $T$, $\Delta=0$ if you were alive at $T$
+
+----
+
+We say the time is **right censored** at $T$ for people still alive
+
+- *censored*: the time of death still exists, we just don't get to see it
+- *right*: time flowing from left to right; it's the right-hand end we don't see
+
+
+## Discussion
+
+How are...
+
+- death from heart disease
+- graduation
+- getting a job
+- HIV infection
+- diabetes diagnosis
+
+...more complicated when defining time-to-event?
+
+**Pick a couple and talk to the person next to you for 2 minutes**
+
+## Likelihood
+
+Suppose $f(t;z)$ is the density and $F(t;z)$ is the CDF of survival given  $z$
+
+Likelihood is
+
+- Observed event at $X=x$: $L=f(x;z)$
+- Censoring at $X=x$: $L=1-F(x;z)\equiv S(x;z)$
+
+so
+
+$$\prod_{i=1}^n f(x_i;z_i)^{\Delta_i}(1-F(x;z))^{(1-\Delta_i)}\equiv \prod_{i=1}^n f(x_i;z_i)^{\Delta_i}S(x;z)^{(1-\Delta_i)}$$
+
+## Other censoring
+
+- left censoring: we know the event happened before $x$: $L=F(x;z)$
+- interval censoring: we know the event happened after $t_1$ and before $t_2$: $L=F(t_2;z)-F(t_1;z)$
+
+
+## Interval Censoring
+
+Can only diagnose an event at specific measurement times:
+
+- Seroconversion (HIV, HBV, etc)
+- STI infection
+- Tumour recurrence
+- Diabetes (?)
+- Hypertension (??)
+
+## Truncation
+
+- left *truncation*: people who died before time $t$ are *not in our data*: replace $F$ by the conditional distribution given $T>t$
+
+Easier with *hazard*
+
+## Hazard
+
+The instantaneous rate at which events are occurring:
+$$\lambda(t;z)=f(t;z)/(1-F(t;z))\equiv f(t;z)/S(t;z)$$
+Not (visibly) affected by truncation!
+
+With right censoring as well:
+
+$$L=\prod_{i=1}^n \lambda(t_i;z_i)^{\Delta_i}S(t_i;z_i)$$
+
+---
+
+Cumulative hazard
+$$\Lambda(t;z)=\int_0^t \lambda(s;z)\,ds$$
+Usefully: $$\log S(t;z)=-\Lambda(t;z)$$ so
+$$L = \prod \lambda^\Delta S=\prod \lambda^\Delta e^{-\Lambda}$$
+
+# Regression
+
+In which a line must be drawn
+
+## Problems
+
+- Don't have mean as an option
+- Don't always have median as an option
+
+## Models: Accelerated failure
+
+$$\log T = \beta z + \epsilon\equiv \beta z+\log T_{0}$$
+
+- $T_{0}$: survival distribution if $z=0$
+
+- $\beta$: log survival increase for one-unit increase in $z$ ("aging slower")
+
+$\log T_i$ is a location(-scale) family: Normal, $t$, logistic, extreme-value,...
+
+
+## Models: Proportional hazards
+
+$$\log \lambda(t;z)=\log\lambda_0(t)+\beta z$$
+
+- $\lambda_0$: hazard if $z=0$
+- $\beta$: log hazard increase for one unit increase in $z$
+
+Implies
+$$S(t;z)=S(t;z=0)^{e^{\beta z}}$$
+
+
+## Overlap
+
+The two model families overlap when $T$ has an exponential or Weibull distribution (so $\log T$ has an extreme-value distribution)
+
+$$\lambda_0(t)=a t^b$$
+$$S_0(t)=\exp -\Lambda(t)=e^{-\frac{a}{b+1}t^{b+1}}$$
+
+
+## Computation
+
+Want to estimate survival function $S(t)= P(X\geq t)$
+
+But we **don't know** if $X_i\geq t$ when $t$ is after the censoring time.
+
+Give the computer both the observed time and the event, packaged together
+
+---
+
+In **R**
+
+```
+Surv(time, event)
+```
+is used as an outcome variable.
+
+
+In Stata, declare
+```
+stset time, failure(event)
+```
+at the start of the analysis
+
+-------
+
+Left truncation
+```
+Surv(enter, exit, status)
+```
+
+Interval censoring
+
+```
+Surv(before, after,type="interval2")
+```
+with `-Inf` and `Inf` for left and right censoring (or `NA`)
+
+## Stata
+
+Left truncation
+
+```
+stset tvar, fail(failure) enter(time tenter)
+```
+
+Interval censoring is specified with each analysis command
+
+
+## Censoring assumptions
+
+Basic assumption: the probability of dying at any time $t$ is the same for someone censored before $t$ as for someone being observed at $t$.
+
+In regression models, can weaken this to: the probability of dying at time $t$ is the same for someone censored before $t$ as for someone being observed at $t$ **who has the same covariate values.**
+
+Formal name: **Non-informative censoring** or **Ignorable Censoring** or **Censoring At Random**
+
+---
+
+It is **impossible** to get an unbiased estimate of ${S}(t)$ without the ignorable-censoring assumption.
+
+You **cannot** test this assumption using the data. 
+
+Sometimes, you can estimate something else useful instead of $S(t)$ 
+
+---
+
+Analogous assumptions for 
+
+- left censoring, truncation: someone who had the event before they were observed had the same risk as someone who was already being observed at that time
+- interval censoring: the observation times do not affect the event risk
+
+## Discussion
+
+Is non-informative censoring plausible for
+
+- diabetes, measuring blood glucose at GP visits?
+- survival, censoring by emigration
+- graduation, censoring by suspending enrolment?
+- restarting smoking, censoring by dropping out of the study
+- Covid, interval censoring at Covid antigen tests
+
+**Pick a couple and talk to the person next to you for 2 minutes**
+
+## Semiparametric models
+
+$$\log\lambda(t;z)=\log\lambda_0(t)+\beta z$$
+Suppose there is an event at time $t_i$ 
+
+$$P(\text{event is }i)=\frac{\lambda(t_i;z_i)}{\sum_{j\text{ at risk}} \lambda(t_j;z_j)}=\frac{\lambda_0(t_i)e^{z_i\beta}}{\sum_{j\text{ at risk}} \lambda_0(t_j)e^{z_j\beta}}$$
+
+## Cox partial likelihood
+
+$$L=\prod_t \frac{e^{z_i\beta}}{\sum_{j\text{ at risk at }t_i} e^{z_j\beta}}$$
+
+- obvious: doesn't need $\lambda_0$
+- deep: contains all the information about $\beta$ if $\lambda_0$ unknown
+- empirical: contains basically all the information about $\beta$ even if $\lambda_0$ is known
+
+## Digression: Accelerated Failure?
+
+Can't easily have unspecified $F_0$ in accelerated failure models because $\beta$ is *inside* $F_0$ in the likelihood
+
+
+
+
+
+
+
+---
+
+### ..after some calculus
+
+$$\sum_{i\in\text{events}} \left( z_i - \frac{\sum_{j\in{\cal R}_i} z_je^{\beta z_j}}{\sum_{j\in{\cal R}_i} e^{\beta z_j}} \right )=0$$
+in other words 
+$$\sum_{i\in\text{events}} \text{observed $z$}-\text{expected $z$ based on $\beta$}=0$$
+
+## What does the maths tell us?
+
+- The comparisons are all **between person** and **within time**
+- Perfect control for confounding by time
+- We can get residuals based on observed-expected $z$
+- We can get these for each time *or* for each person
+- $e^\beta$ is a hazard ratio
+- Complementary analysis to case-crossover or SCCS within-person between-time
+
+## Choice of comparison
+
+- Proportional hazards may not be relevant across all people
+- We might only want comparisons within some group because of confounding/matching
+
+## Stratified Cox model 
+
+$$\log\lambda_k(t;z)=\log\lambda_k(t)+\beta z$$
+Risk set includes only same stratum
+
+$$L=\prod_t \frac{e^{z_i\beta}}{\sum_{j\text{ at risk in same stratum at }t_i} e^{z_j\beta}}$$
+
+Use `+strata(the_strata)` in the model formula
+
+## Cox model and censoring 
+
+- Right censoring and left truncation are easy
+- Left censoring is hard
+- Interval censoring is hard
+
+
+## Cox & Interval Censoring
+
+We don't know what the risk sets are
+
+- frequent measurement times: not a problem
+- same measurement times for each person (cohort): probably not a problem
+- sparse measurements, different for each person: a problem
+
+Extreme case: current status analysis has one measurement per person
+
+## Estimating survival
+
+We don't need $\lambda_0(t)$ to estimate $\beta$, but we do to predict $S(t;z)$.
+
+(Aalen-)Breslow estimator giving each person a weight of $e^{z\beta}$
+
+$$\hat\Lambda_0(t) = \sum_t \frac{ \text{deaths at $t$}}{\sum_{j\in{\cal R}_t} e^{z_j\beta}}$$
+
+Compute $\hat{\Lambda}(t;z_i)$ for an individual $i$ by multiplying by $e^{z_i\beta}$
+
+Compute $\hat{S}(t;z_i)$ as $\exp(-\Lambda(t))$
+
+
+
+# Time scales and time-varying predictors
+
+In which we try to keep up
+
+## Time scales
+
+Cox model compares people with different covariates *at the same point in time*: so far, time since start of study
+
+Could equally be:
+
+- time since birth
+- calendar time
+- time since exposure started
+- time since last event
+
+Which one do you want perfect adjustment for?
+
+## Desiderata
+
+- measurements at the same time on one scale will not be on other scales
+      - baseline in a cohort is (usually) varying ages
+      - Covid was varying ages
+- in a randomised trial, people are most comparable at randomisation      
+- accrual means baseline is different calendar times
+
+
+## Late entry
+
+For some time scales (eg age), we don't have everyone under observation at the start of time
+
+- people enter the study at some starting age
+- the study ends at some stopping age 
+- they might die at some age in between
+
+
+
+
+## The Cox model
+
+The model only compares covariates each person to the others at risk at the time of the event
+
+- no requirement that the covariate stays constant over time
+- just write $(t_i)$ everywhere
+
+$$\sum_{i\in\text{events}} \left( z_i(t_i) - \frac{\sum_{j\in{\cal R}_i} z_j(t_i)e^{\beta z_j(t_i)}}{\sum_{j\in{\cal R}_i} e^{\beta z_j(t_i)}} \right )=0$$
+
+
+Now we are asking about how the **current** value of $z$ affects the hazard of death, rather than the value of $z$ at time 0.
+
+
+## Computation
+
+The simplest way to  allow covariates to change is multiple records per person (R, Stata, SAS)
+
+Each record has 
+
+- start time
+- stop time
+- event status at the stop time
+- current covariate values
+
+
+## Example: heart transplant
+
+Stanford Heart Transplant program: survival for people entered on the waiting list
+
+```{r}
+library(survival)
+data(heart)
+
+## time from waiting list to death/end of follow-up
+coxph(Surv(fu.date-accept.dt, fustat)~transplant, data=jasa)
+```
+
+---
+
+This is wrong: 
+
+- `transplant` isn't decided until well after acceptance (**waiting** list)
+- if you ended up with a transplant, you couldn't have died too early 
+
+Epidemiologists call this **immortal time bias**
+
+---
+
+Transform data to two periods per person
+
+- start at waiting list entry, end at transplant or death, `transplanted=0`
+- start at transplant, end at death or end of follow-up,`transplanted=1`
+- plus time-constant baseline covariates
+
+```{r}
+head(heart)
+```
+
+---
+
+```{r echo=TRUE}
+
+## time from waiting list to death/end of follow-up, 
+## separately by transplant status
+coxph(Surv(start, stop, event)~transplant, data=heart)
+```
+
+---
+
+```{r echo=TRUE}
+coxph(Surv(start, stop, event)~transplant+age+year, data=heart)
+
+```
+
+
+
+Shouldn't there be a benefit? 
+
+## More Examples
+
+
+Impact of protection orders on intimate partner violence: (Holt *et al*, JAMA 2002)
+
+- initial event to grant of protection order (`order=none`)
+- first six months of protection order (`order=recent`)
+- after first six months (`order=established`)
+- after end of order (`order=none`)
+- plus time-constant baseline covariates
+
+**Discussion: What do the coefficients mean?**
+
+---
+
+Adherence to medications as a predictor of stroke
+
+- `adherent=TRUE` starting when a new prescription is filled.
+- `adherent=FALSE` when it should have run out (at 80% adherence)
+- other covariates (eg other illness) updated according to medical records
+
+**Discussion: What do the coefficients mean?**
+
+
+## But what does it mean?
+
+- No use for prediction (except if we have future covariates)
+- Endogeneity (consider `heart_is_beating=TRUE/FALSE`)
+
+"Real-time" covariate updating often doesn't make sense, but 'most recent available' often does.
+
+- current prescriptions
+- today's air pollution or temperature
+- past year's smoking?
+
+
+#  Recurrence and clustering
+
+A series of unfortunate events
+
+## Types of events
+
+- **multiple**: multiple asthma attacks, STEMIs, graduations
+- **limited set**: ipsilateral vs contralateral recurrence
+- **sequential**: diagnosis, treatment, recurrence, death *(later)*
+
+No change in (marginal) Cox model, partial likelihood
+
+- *choices* about covariates, strata, time scale
+
+## Do you even recurrence?
+
+Medical studies often consider first event separately from recurring event
+
+- very different risk magnitude
+- different risk factor distribution
+- often different risk factors 
+- endogeneity
+
+
+Example: Factor V Leiden genetic variant greatly increases risk of **first** deep-vein thrombosis but not of recurrence
+
+## Risk patterns
+
+Recurrent home burglary is common. Is this because
+
+- burglary shows your house is high risk (and always was)
+- the burglars know to come back in a few monthsn when you have new stuff?
+
+How could you tell?
+
+**talk to the person next to you for 2 minutes**
+
+## Time scales
+
+Does time reset after an event?
+
+- Compare people at the same calendar time/study time, optionally adjust for event
+- Compare people at the same time since last event, optionally adjust for calendar time
+
+
+## Choice of comparison
+
+For a limited set
+
+- within person comparison only?
+- between person comparison?
+
+Is $x$ a risk factor for contralateral recurrence or only ipsilateral recurrence?
+
+vs
+
+What are the risk factors for recurrence?
+
+## Standard errors
+
+With multiple events there is correlation within person/cluster
+
+- no change to point estimates
+- need to specify cluster id to software
+- use sandwich standard errors (or bootstrap)
+
+`+cluster(id)` in the model formula, or `id=id` as an argument to `coxph` or `survreg`
+
+## Distribution summaries
+
+- survival function $S(t)$ doesn't make much sense
+- cumulative 'hazard' $\Lambda(t)$ now estimates the mean number of events by time $t$
+
+
+# Exercises I
+
+
+## Mixed (frailty) models
+
+$$\log\lambda_i(t;z)=\log\lambda(t)+\beta z+a_i$$
+with eg $a_i\sim N(0,\tau^2)$
+
+Same issues as mixed models
+
+- non-collapsibility
+- computation is less reliable
+- important for family association studies in genetics ($a_i$ has family structure): `coxme`
+
+
+
+## Sequential events: multistate models
+
+Fit separate models for each event type ('semi-Markov' model)
+
+- some benefit to fitting them together to get eg estimates of proportions in each state over time
+- `survfit` will do this if `status` is a factor and there is an `id` variable to track individuals
+
+## Residence distributions
+
+Assemble the transitions into models for time in each state (using the semi-Markov property)
+
+- suppose a 'statistician' is less likely to be hired than a 'data scientist' but spends longer in the job, is their time employed higher or lower on average?
+
+*Look at 'survival' vignette in `survival` package for detailed examples*
+
+## Competing Risks
+
+
+You are interested in time
+
+-  to cardiovascular events, but people die of other causes
+- time to local recurrence of cancer, but people have distant recurrence
+- time to full-time employment, but some people go to prison
+
+---
+
+##  **Not** independent censoring
+
+The competing event disturbs the event of interest
+
+- dead people never have heart attacks
+- people with distant tumour recurrence get chemotherapy
+- people in prison aren't available for employment
+
+Not even censoring!
+
+## Not just denominators
+
+Does smoking reduce the risk of Parkinson's Disease?
+
+- Yes! You die, and stop being at risk
+
+Does smoking reduce the age-specific rate of Parkinson's Disease?
+
+- Can't tell: suppose high-risk people are just more likely to smoke?
+
+---
+
+The independent censoring assumption is necessary to estimate the survival curves.
+
+It is not statistically testable with competing risks, **and probably false**
+
+*We thus have an unreliable estimate of an uninteresting quantity* -- Terry Therneau
+
+What can we do instead?
+
+## Two estimable quantities
+
+- **cause-specific hazard:** at any time $t$, what is the rate at which people are dying of CHD?
+- **crude incidence:** how many people will die of heart disease by time $t$?
+
+Under independent censoring, just two sides of the same question 
+
+$$\log (1-\text{incidence}) = - \text{cumulative hazard}$$
+
+**Not** the same for competing risks!
+
+## Computation: conceptual
+
+- "Censoring" the times at the competing event and fitting a Cox model gives you a cause-specific hazard model [except you can't get a survival curve out of it]
+- Setting the time of the event of interest to after the end of follow-up and fitting  Kaplan-Meier curves gives cumulative incidence
+- Don't actually do this: there is software to do it properly!
+
+## Multistate approach
+
+Cox (or parametric) models for the observable states and their transitions, eg
+
+- alive -> cardiovascular death, alive -> other death
+- remission -> local recurrence, remission -> distant recurrence
+- unemployed -> employed, unemployed to prison
+
+Combine to get distributions of times in observable states
+
+## Fine-Gray model
+
+A proportional 'hazards' model for the cumulative incidence analogue of hazard
+
+- $S_k(t)$ is probability of not having event $k$ observed by time $t$
+- $\gamma_k(t)=-\frac{d}{dt} \log S_k(t)$
+- $\log\gamma_k(t;z)=\log\gamma_{0,k}(t)+\beta_k z$
+
+`survival::finegray` function sets up the data
+
+(popular because it was available; slightly weird model)
+
+# Exercises II
+
+## Overall take-home message
+
+In lots of ways, survival analysis is just regression or two-group comparisons like anything else.
+
+There are a few important differences due to  censoring, competing risks, truncation, choice of time scale.
+
+Mostly, survival analysis is a solved problem with good software available. 
+
+
+# Questions?
+
+*This is not the end. It is not even the beginning of the end. But it is, perhaps, the end of the beginning*
