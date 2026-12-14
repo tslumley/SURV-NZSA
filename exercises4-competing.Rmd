@@ -1,0 +1,69 @@
+---
+title: 'Competing risks: MGUS'
+author: "Thomas Lumley"
+date: "2026-12-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Monoclonal Gammapathy of Unknown Significance is what it says on the tin; translating to English: "your blood has a lot of one specific antibody, and we don't know if it's bad". 
+
+MGUS implies proliferation of one antibody-producing white blood cell. One question is about progression to cancers of the antibody-producing cells (plasma cell malignancy, PCM). We have data on progression to plasma-cell malignancy or death for a set of people with MGUS. This is a competing-risks problem: plasma-cell malignancy can't happen after death and we don't observe death after plasma-cell malignancy.
+
+The dataset `mgus2` is documented at `?mgus2`
+
+```{r}
+library(survival)
+data(cancer)
+summary(mgus2)
+```
+
+Here we set up the factor variable for event type in the `event` variable
+```{r}
+mgus2$etime <- with(mgus2, ifelse(pstat==0, futime, ptime))
+event <- with(mgus2, ifelse(pstat==0, 2*death, 1))
+mgus2$event <- factor(event, 0:2, labels=c("censor", "pcm", "death"))
+table(mgus2$event)
+```
+
+
+1. Look at the data structure. What are the possible transitions? Given this data setup, you can use `survfit` to fit all the observable transitions
+
+```
+mfit2 <- survfit(Surv(etime, event) ~ sex, data=mgus2)
+```
+and examine them.
+```
+print(mfit2, rmean=240, scale=12)
+mfit2$transitions
+```
+
+Are these the right set of transitions?
+
+
+2. Plot the residence curves for each state
+
+```
+plot(mfit2, col=c(1,2,1,2), lty=c(2,2,1,1),
+   mark.time=FALSE, lwd=2, xscale=12,
+   xlab="Years post diagnosis", ylab="Probability in State")
+legend(240, .6, 
+  c("death:female", "death:male", "pcm:female", "pcm:male"),
+  col=c(1,2,1,2), lty=c(1,1,2,2), lwd=2, bty='n')
+```  
+
+3.  What does the `pcmbad` curve show? Why is it bad?
+
+```
+pcmbad <- survfit(Surv(etime, pstat) ~ sex, data=mgus2)
+plot(pcmbad[2], lwd=2, fun="event", conf.int=FALSE, xscale=12,
+  xlab="Years post diagnosis", ylab="Fraction with PCM")
+lines(mfit2[2,"pcm"], lty=2, lwd=2, mark.time=FALSE,  
+  conf.int=FALSE)
+legend(0, .25, c("Males, PCM, incorrect curve", "Males, PCM, competing risk"),
+  col=1, lwd=2, lty=c(1,2), bty='n')
+```
+

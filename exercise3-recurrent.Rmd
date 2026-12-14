@@ -1,0 +1,41 @@
+---
+title: 'Recurrent events: job history'
+author: "Thomas Lumley"
+date: "2026-12-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## 
+
+The file `jobhistory.dat` has data on 395 jobs held by 100 people.  The variables are
+
+- `id`:       id
+- `event`:    0/1 event indicator
+- `ed`:       years of education
+- `j`:        1 for the first job for the person, 2 for the second, and so on
+- `duration`: length of time for this record in the data (in years)
+- `prestige`: occupational prestige score for the job
+- `logsal`:   log salary 
+
+This code sets up the data (using `dplyr`)
+
+```
+jobs <- read.table('jobhistory.dat', header=TRUE)
+head(jobs)
+
+jobs2 <- jobs %>%
+  arrange(id, j) %>%
+  group_by(id) %>%
+  mutate(tstop = cumsum(duration),
+         tstart = tstop - duration) %>%
+  ungroup()
+```  
+
+1. How does the length of time in a job change over the period being studied?
+2. Using just the first job for each person, fit a survival model where the hazard of job changes is a function of prestige, education, and log(salary)
+3. Using all the data, fit a survival model where the hazard of job changes is a function of prestige, education, log(salary), time since the start of the study and number of past jobs, and the time scale is time since the start of the study.
+4. Compare the estimates and standard errors

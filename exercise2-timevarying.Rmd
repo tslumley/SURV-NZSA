@@ -1,0 +1,45 @@
+---
+title: "Time-varying covariates"
+author: "Thomas Lumley"
+date: "2026-12-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Time-varying covariates and PBC
+
+The command
+
+```
+data(pbc)
+pbc$event<-
+```
+
+loads two datasets from an old trial in the autoimmune liver disease primary biliary cirrhosis.  One dataset has just baseline measurements of a range of demographic and liver function variables, the other has updated versions over time (and slightly longer followup).
+
+Fit a model
+
+```
+pbc<-subset(pbc,!is.na(trt))
+fit_const <- coxph(Surv(time, status>0) ~ age + sex + log(bili)+log(protime), data=pbc)
+```
+
+Fit the same model with the time-varying data: we need to define the start and end time for each interval first
+
+```
+pbcseq$first <- with(pbcseq, c(TRUE, diff(id) !=0)) #first id for each subject
+pbcseq$last  <- c(pbcseq$first[-1], TRUE)  #last id
+
+pbcseq$time1 <- with(pbcseq, ifelse(first, 0, day))
+pbcseq$time2 <- with(pbcseq, ifelse(last,  futime, c(day[-1], 0)))
+pbcseq$event <- with(pbcseq, ifelse(last,  status, 0))
+
+fit_varying <- coxph(Surv(time1, time2, event!=0) ~ age + sex + log(bili)+log(protime), data=pbcseq)
+```
+
+1. Look at the data processing and see if you understand it
+2. Compare the coefficients and think about their interpretations. If you feel enthusiastic, try other models.
+3. Is study time an appropriate time scale here?

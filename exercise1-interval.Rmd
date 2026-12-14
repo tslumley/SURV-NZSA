@@ -1,0 +1,32 @@
+---
+title: "Interval censoring exercise"
+author: "Thomas Lumley"
+date: "2026-12-13"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Load the AIDS drug resistance data example
+
+```{r}
+aids<-read.csv("aids.csv")
+```
+
+The variables are
+
+- `ltime`: event had not occurred at this time
+- `rtime`: event had occurred at this time
+- `stage`: 0 is early, 1 is late-stage
+- `dose`: 0 is low, 1 is high
+- `c4low`, `cd4high`: CD4+ T-cell count is low, high, or neither
+
+
+1. Declare an `interval2` `Surv` object with the times and print it
+2. Use `survfit` to estimate the distribution of time to resistance and plot it
+3. Use `survreg(Surv(ltime,rtime,type="interval2")~1,data=aids,dist="exponential")` to fit an exponential distribution
+4. Draw the exponential distribution on top of the `survfit` curve
+5. (Incorrectly) define `time` as `rtime` if it exists and otherwise `ltime`, and `status` as `!is.na(rtime)`, essentially fixing all events at the end of their intervals. Use `survfit` to estimate the distribution of time to resistance and draw it on top of the others
+6. If you feel enthusiastic, compare `survreg` regression models with the correct interval-censored outcome and the incorrect right-censored outcome.
