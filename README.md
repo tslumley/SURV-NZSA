@@ -11,3 +11,5 @@ This repository also contains
 4. The quarto files used to constuct the slides
 5. R markdown files with exercises (these are plain text, if you aren't using a markdown-aware environment)
 
+
+(exercises 3 and 4 based on vignettes in survival package  by Terry Therneau)
